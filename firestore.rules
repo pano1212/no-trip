@@ -88,7 +88,23 @@ service cloud.firestore {
     }
 
     function allowedGroupFields() {
-      return ["type", "name", "budget", "startDate", "endDate", "imageUrl", "currency", "status", "userId", "createdAt"];
+      return ["type", "name", "budget", "startDate", "endDate", "imageUrl", "currency", "rates", "status", "userId", "createdAt"];
+    }
+
+    function isValidRate(rates, code) {
+      return !(code in rates)
+        || (rates[code] is number && rates[code] > 0 && rates[code] <= 1000000000);
+    }
+
+    function isValidOptionalRates() {
+      return !("rates" in request.resource.data)
+        || (
+          request.resource.data.rates is map
+          && request.resource.data.rates.keys().hasOnly(["LAK", "THB", "USD"])
+          && isValidRate(request.resource.data.rates, "LAK")
+          && isValidRate(request.resource.data.rates, "THB")
+          && isValidRate(request.resource.data.rates, "USD")
+        );
     }
 
     function isValidGroupCoreFields() {
@@ -102,6 +118,7 @@ service cloud.firestore {
         && request.resource.data.startDate <= request.resource.data.endDate
         && isValidOptionalUrl("imageUrl")
         && isValidCurrency()
+        && isValidOptionalRates()
         && (
           !("status" in request.resource.data)
           || request.resource.data.status in ["active", "deleted"]
@@ -183,7 +200,11 @@ service cloud.firestore {
       allow read: if isExistingOwner();
       allow create: if isValidPayment();
       allow delete: if isExistingOwner();
-      allow update: if false;
+      allow update: if isExistingOwner()
+        && isValidPayment()
+        && request.resource.data.groupId == resource.data.groupId
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt;
     }
 
     match /{document=**} {

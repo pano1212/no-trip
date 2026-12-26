@@ -7,7 +7,9 @@ import {
   subscribeGroups,
   subscribePayments,
   updateGroup as updateGroupInStore,
+  updatePayment,
 } from "../services/paymentService";
+import { toTripAmount } from "../utils/currency";
 import { getLocalTimeInputValue, getTodayInputValue } from "../utils/date";
 import { isActivePaymentGroup, NewPayment, NewPaymentGroup, Payment, PaymentGroup } from "../types/finance";
 
@@ -71,7 +73,15 @@ export function useFinance(userId: string) {
 
   const selectedGroup = activeGroups.find((group) => group.id === selectedGroupId);
   const selectedPayments = validPayments.filter((payment) => payment.groupId === selectedGroupId);
-  const totalSaved = selectedPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const totalSaved = selectedPayments.reduce(
+    (sum, payment) => sum + (toTripAmount(payment.amount, payment.currency, selectedGroup) ?? 0),
+    0,
+  );
+  const otherCurrencySpent = totalsByCurrency(
+    selectedPayments
+      .filter((payment) => toTripAmount(payment.amount, payment.currency, selectedGroup) === null)
+      .map((payment) => ({ currency: payment.currency || "LAK", amount: payment.amount })),
+  );
   const allSaved = validPayments.reduce((sum, payment) => sum + payment.amount, 0);
   const remaining = (selectedGroup?.budget ?? 0) - totalSaved;
 
@@ -81,7 +91,10 @@ export function useFinance(userId: string) {
         ...group,
         total: validPayments
           .filter((payment) => payment.groupId === group.id)
-          .reduce((sum, payment) => sum + payment.amount, 0),
+          .reduce(
+            (sum, payment) => sum + (toTripAmount(payment.amount, payment.currency, group) ?? 0),
+            0,
+          ),
       })),
     [activeGroups, validPayments],
   );
@@ -135,6 +148,7 @@ export function useFinance(userId: string) {
     selectedGroupId,
     selectedPayments,
     totalSaved,
+    otherCurrencySpent,
     allSaved,
     budgetByCurrency,
     spentByCurrency,
@@ -144,6 +158,7 @@ export function useFinance(userId: string) {
     addPayment,
     removeGroup,
     updateGroup,
+    updatePayment,
     removePayment,
     defaultPaymentDate: getTodayInputValue(),
     defaultPaymentTime: getLocalTimeInputValue(),

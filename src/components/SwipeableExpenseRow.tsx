@@ -3,12 +3,14 @@ import { Trash2 } from "lucide-react";
 
 const REVEAL_PX = 88;
 const OPEN_THRESHOLD = 44;
+const TAP_SLOP_PX = 6;
 
 type SwipeableExpenseRowProps = {
   children: ReactNode;
   onDelete: () => void | Promise<void>;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  onTap?: () => void;
   disabled?: boolean;
 };
 
@@ -17,6 +19,7 @@ export function SwipeableExpenseRow({
   onDelete,
   isOpen,
   onOpenChange,
+  onTap,
   disabled = false,
 }: SwipeableExpenseRowProps) {
   const [dragOffset, setDragOffset] = useState(0);
@@ -44,12 +47,25 @@ export function SwipeableExpenseRow({
     setDragOffset(next);
   };
 
-  const finishDrag = () => {
+  const finishDrag = (event: React.PointerEvent) => {
     if (!isDragging) return;
-    const shouldOpen = dragOffset <= -OPEN_THRESHOLD;
+    const isTap = Math.abs(event.clientX - startXRef.current) < TAP_SLOP_PX;
     setIsDragging(false);
-    onOpenChange(shouldOpen);
     setDragOffset(0);
+
+    if (isTap) {
+      if (isOpen) onOpenChange(false);
+      else onTap?.();
+      return;
+    }
+    onOpenChange(dragOffset <= -OPEN_THRESHOLD);
+  };
+
+  const cancelDrag = () => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    setDragOffset(0);
+    onOpenChange(dragOffset <= -OPEN_THRESHOLD);
   };
 
   const handleDelete = async () => {
@@ -85,12 +101,12 @@ export function SwipeableExpenseRow({
       </div>
 
       <div
-        className={`relative z-10 w-full min-w-full select-none touch-pan-y ${isDragging ? "" : "transition-transform duration-200 ease-out"}`}
+        className={`relative z-10 w-full min-w-full select-none touch-pan-y ${onTap ? "cursor-pointer" : ""} ${isDragging ? "" : "transition-transform duration-200 ease-out"}`}
         style={{ transform: `translateX(${offset}px)`, touchAction: "pan-y" }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={finishDrag}
-        onPointerCancel={finishDrag}
+        onPointerCancel={cancelDrag}
       >
         <div className="w-full rounded-[22px] bg-white shadow-[0_3px_10px_rgba(43,52,54,0.07)]">
           {children}

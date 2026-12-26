@@ -3,7 +3,8 @@ import { SwipeableExpenseRow } from "./SwipeableExpenseRow";
 import { Coffee, Hotel, LucideIcon, Plus, ReceiptText, ShoppingBag, TrainFront } from "lucide-react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Payment, PaymentGroup } from "../types/finance";
-import { currency } from "../utils/currency";
+import { currency, toTripAmount } from "../utils/currency";
+import { CurrencyTotal } from "../hooks/useFinance";
 import {
   eachDayInRange,
   formatCreatedAt,
@@ -21,12 +22,15 @@ type OverviewPageProps = {
   onAddExpense: () => void;
   onOpenViewALl: () => void;
   onRemovePayment: (paymentId: string) => Promise<void>;
+  otherCurrencySpent: CurrencyTotal[];
+  onEditPayment: (payment: Payment) => void;
 };
 
 type ExpenseRow = {
   id: string;
   title: string;
   amount: number;
+  currency?: string;
   meta: string;
   status: string;
   category: string;
@@ -89,6 +93,8 @@ export function OverviewPage({
   onAddExpense,
   onOpenViewALl,
   onRemovePayment,
+  otherCurrencySpent,
+  onEditPayment,
 }: OverviewPageProps) {
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const budget = selectedFund?.budget ?? 0;
@@ -107,6 +113,7 @@ export function OverviewPage({
         id: payment.id,
         title: payment.title,
         amount: payment.amount,
+        currency: payment.currency,
         meta: formatPaymentWhenLabel(payment),
         status: payment.note ? "Pending" : "Confirmed",
         category,
@@ -131,10 +138,14 @@ export function OverviewPage({
       : payments;
 
     filteredPayments.forEach((payment) => {
+      const amount = selectedFund
+        ? toTripAmount(payment.amount, payment.currency, selectedFund)
+        : payment.amount;
+      if (amount === null) return;
       const cat = getCategory(payment);
       const item = items.find((entry) => entry.label === cat);
-      if (item) item.amount += payment.amount;
-      else items[items.length - 1].amount += payment.amount;
+      if (item) item.amount += amount;
+      else items[items.length - 1].amount += amount;
     });
 
     const total = items.reduce((sum, item) => sum + item.amount, 0);
@@ -169,8 +180,11 @@ export function OverviewPage({
     payments
       .filter((payment) => payment.groupId === selectedFund.id)
       .forEach((payment) => {
+        const amount = toTripAmount(payment.amount, payment.currency, selectedFund);
+        if (amount === null) return;
+
         if (payment.category === "Hotel" && payment.checkIn && payment.checkOut) {
-          splitHotelStayAmount(payment.amount, payment.checkIn, payment.checkOut).forEach(
+          splitHotelStayAmount(amount, payment.checkIn, payment.checkOut).forEach(
             (share, dayKey) => {
               totals.set(dayKey, (totals.get(dayKey) ?? 0) + share);
             },
@@ -180,7 +194,7 @@ export function OverviewPage({
 
         const dayKey = getPaymentDayKey(payment);
         if (!dayKey) return;
-        totals.set(dayKey, (totals.get(dayKey) ?? 0) + payment.amount);
+        totals.set(dayKey, (totals.get(dayKey) ?? 0) + amount);
       });
 
     return tripDays.map((dayKey) => ({
@@ -216,6 +230,19 @@ export function OverviewPage({
             </b>
           </div>
         </div>
+
+        {otherCurrencySpent.length > 0 && (
+          <p className="mt-3 rounded-full bg-surface-low px-3 py-2 text-xs font-semibold text-[#566164]">
+            Also spent{" "}
+            {otherCurrencySpent.map((item, index) => (
+              <span key={item.currency}>
+                {index > 0 ? " · " : ""}
+                <b className="font-black text-[#a52727]">{currency.format(item.amount, item.currency)}</b>
+              </span>
+            ))}{" "}
+            (no exchange rate — not in budget)
+          </p>
+        )}
 
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#dce7ea]" aria-hidden="true">
           <span className="block h-full rounded-[inherit] bg-[#007b80]" style={{ width: `${progress}%` }} />
@@ -335,6 +362,10 @@ export function OverviewPage({
               isOpen={openSwipeId === expense.id}
               onOpenChange={(open) => setOpenSwipeId(open ? expense.id : null)}
               onDelete={() => onRemovePayment(expense.id)}
+              onTap={() => {
+                const payment = payments.find((item) => item.id === expense.id);
+                if (payment) onEditPayment(payment);
+              }}
             >
               <article className={`${expenseCardClass} bg-transparent shadow-none`}>
                 <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4f6] text-[#007b80]">
@@ -348,7 +379,7 @@ export function OverviewPage({
 
                   <div className="shrink-0 text-right">
                     <strong className="block whitespace-nowrap text-sm font-black text-[#162225]">
-                      -{currency.format(expense.amount, selectedFund?.currency).replace("-", "")}
+                      -{currency.format(expense.amount, expense.currency ?? selectedFund?.currency).replace("-", "")}
                     </strong>
                     <span className="mt-0.5 block text-[0.66rem] font-black uppercase tracking-[0.04em] text-[#566164]">
                       {expense.status}

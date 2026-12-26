@@ -1,4 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { totalsByCurrency } from "../hooks/useFinance";
+import { SwipeableExpenseRow } from "./SwipeableExpenseRow";
 import {
   Coffee,
   Hotel,
@@ -16,6 +18,8 @@ type ViewAllProps = {
   selectedFund?: PaymentGroup;
   payments: Payment[];
   onBack: () => void;
+  onRemovePayment: (paymentId: string) => Promise<void>;
+  onEditPayment: (payment: Payment) => void;
 };
 
 const categoryIcons: Record<string, LucideIcon> = {
@@ -63,7 +67,14 @@ const getCategory = (payment: Payment): string => {
 const expenseCardClass =
   "grid min-h-16 grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-[22px] bg-white/95 px-3.5 py-3 shadow-[0_3px_10px_rgba(43,52,54,0.07)] max-[520px]:grid-cols-[40px_minmax(0,1fr)]";
 
-export default function ViewAll({ selectedFund, payments, onBack }: ViewAllProps) {
+export default function ViewAll({
+  selectedFund,
+  payments,
+  onBack,
+  onRemovePayment,
+  onEditPayment,
+}: ViewAllProps) {
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const tripPayments = useMemo(
     () =>
       selectedFund
@@ -72,7 +83,16 @@ export default function ViewAll({ selectedFund, payments, onBack }: ViewAllProps
     [payments, selectedFund],
   );
 
-  const totalSpent = tripPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const spentByCurrency = useMemo(
+    () =>
+      totalsByCurrency(
+        tripPayments.map((payment) => ({
+          currency: payment.currency || selectedFund?.currency || "LAK",
+          amount: payment.amount,
+        })),
+      ),
+    [tripPayments, selectedFund?.currency],
+  );
 
   return (
     <section className="grid gap-4">
@@ -86,10 +106,16 @@ export default function ViewAll({ selectedFund, payments, onBack }: ViewAllProps
           Trip expenses
         </p>
         <div className="mt-1 flex items-end justify-between gap-3">
-          <strong className="text-2xl font-black text-[#00747b]">
-            {currency.format(totalSpent, selectedFund?.currency)}
-          </strong>
-          <span className="text-sm font-semibold text-[#566164]">
+          <div className="grid gap-0.5">
+            {(spentByCurrency.length ? spentByCurrency : [{ currency: selectedFund?.currency || "LAK", amount: 0 }]).map(
+              (item) => (
+                <strong key={item.currency} className="text-2xl font-black leading-tight text-[#00747b]">
+                  {currency.format(item.amount, item.currency)}
+                </strong>
+              ),
+            )}
+          </div>
+          <span className="shrink-0 text-sm font-semibold text-[#566164]">
             {tripPayments.length} item{tripPayments.length !== 1 ? "s" : ""}
           </span>
         </div>
@@ -101,7 +127,14 @@ export default function ViewAll({ selectedFund, payments, onBack }: ViewAllProps
           const Icon = categoryIcons[category] ?? ReceiptText;
 
           return (
-            <article className={expenseCardClass} key={payment.id}>
+            <SwipeableExpenseRow
+              key={payment.id}
+              isOpen={openSwipeId === payment.id}
+              onOpenChange={(open) => setOpenSwipeId(open ? payment.id : null)}
+              onDelete={() => onRemovePayment(payment.id)}
+              onTap={() => onEditPayment(payment)}
+            >
+            <article className={`${expenseCardClass} bg-transparent shadow-none`}>
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4f6] text-[#007b80]">
                 <Icon size={17} />
               </div>
@@ -126,6 +159,7 @@ export default function ViewAll({ selectedFund, payments, onBack }: ViewAllProps
                 </div>
               </div>
             </article>
+            </SwipeableExpenseRow>
           );
         })}
 

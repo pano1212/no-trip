@@ -2,7 +2,8 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { CalendarDays, Hotel, Pen, Plane, ShoppingBag, Utensils } from "lucide-react";
 import { combineLocalDateAndTime, countHotelNights } from "../utils/date";
 import { NewPayment, Payment, PaymentGroup } from "../types/finance";
-import { currency } from "../utils/currency";
+import { currency, toTripAmount } from "../utils/currency";
+import { PaymentUpdate } from "../services/paymentService";
 import { PageHeader } from "./BackButton";
 
 type PaymentPanelProps = {
@@ -12,9 +13,17 @@ type PaymentPanelProps = {
   totalSaved: number;
   defaultDate: string;
   defaultTime: string;
+  paymentToEdit?: Payment | null;
   onCreatePayment: (payment: NewPayment) => Promise<void>;
+  onUpdatePayment: (paymentId: string, updates: PaymentUpdate) => Promise<void>;
   onRemovePayment: (paymentId: string) => Promise<void>;
   onClose: () => void;
+};
+
+const splitStoredDate = (value: string | undefined, fallbackDate: string, fallbackTime: string) => {
+  const match = value?.match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/);
+  if (!match) return { date: fallbackDate, time: fallbackTime };
+  return { date: match[1], time: match[2] ?? "00:00" };
 };
 
 const fieldCardClass =
@@ -28,33 +37,45 @@ export function PaymentPanel({
   totalSaved,
   defaultDate,
   defaultTime,
+  paymentToEdit,
   onCreatePayment,
+  onUpdatePayment,
   onClose,
 }: PaymentPanelProps) {
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [expenseDate, setExpenseDate] = useState(defaultDate);
-  const [expenseTime, setExpenseTime] = useState(defaultTime);
-  const [cashCurrency, setCashCurrency] = useState(selectedFund?.currency || "LAK");
-  const [category, setCategory] = useState("Food");
-  const [checkIn, setCheckIn] = useState(selectedFund?.startDate ?? defaultDate);
-  const [checkOut, setCheckOut] = useState(selectedFund?.endDate ?? defaultDate);
+  const isEditing = Boolean(paymentToEdit);
+  const initialWhen = splitStoredDate(paymentToEdit?.date, defaultDate, defaultTime);
+  const [title, setTitle] = useState(paymentToEdit?.title ?? "");
+  const [amount, setAmount] = useState(paymentToEdit ? String(paymentToEdit.amount) : "");
+  const [note, setNote] = useState(paymentToEdit?.note ?? "");
+  const [expenseDate, setExpenseDate] = useState(initialWhen.date);
+  const [expenseTime, setExpenseTime] = useState(initialWhen.time);
+  const [cashCurrency, setCashCurrency] = useState(
+    paymentToEdit?.currency || selectedFund?.currency || "LAK",
+  );
+  const [category, setCategory] = useState(paymentToEdit?.category || "Food");
+  const [checkIn, setCheckIn] = useState(
+    paymentToEdit?.checkIn ?? selectedFund?.startDate ?? defaultDate,
+  );
+  const [checkOut, setCheckOut] = useState(
+    paymentToEdit?.checkOut ?? selectedFund?.endDate ?? defaultDate,
+  );
   const [formError, setFormError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
   const amountInputRef = useRef<HTMLInputElement>(null);
 
   const isHotel = category === "Hotel";
   const hotelNights = isHotel ? countHotelNights(checkIn, checkOut) : 0;
 
   useEffect(() => {
+    if (isEditing) return;
     setCashCurrency(selectedFund?.currency || "LAK");
-  }, [selectedFund?.currency]);
+  }, [isEditing, selectedFund?.currency]);
 
   useEffect(() => {
-    if (category !== "Hotel") return;
+    if (category !== "Hotel" || paymentToEdit?.checkIn) return;
     if (selectedFund?.startDate) setCheckIn(selectedFund.startDate);
     if (selectedFund?.endDate) setCheckOut(selectedFund.endDate);
-  }, [category, selectedFund?.startDate, selectedFund?.endDate]);
+  }, [category, paymentToEdit?.checkIn, selectedFund?.startDate, selectedFund?.endDate]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -63,13 +84,17 @@ export function PaymentPanel({
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  const previousTripAmount = paymentToEdit
+    ? toTripAmount(paymentToEdit.amount, paymentToEdit.currency, selectedFund) ?? 0
+    : 0;
+  const draftTripAmount = toTripAmount(Number(amount || 0), cashCurrency, selectedFund);
   const remainingAfterSave = selectedFund
-    ? Math.max(selectedFund.budget - totalSaved - Number(amount || 0), 0)
+    ? Math.max(selectedFund.budget - (totalSaved - previousTripAmount) - (draftTripAmount ?? 0), 0)
     : 0;
 
   const submitPayment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedFundId || !title.trim() || !amount) return;
+    if (!selectedFundId || !title.trim() || !amount || isSaving) return;
 
     if (isHotel && hotelNights < 1) {
       setFormError("Check-out must be after check-in (at least 1 night).");
@@ -78,8 +103,7 @@ export function PaymentPanel({
 
     setFormError("");
 
-    await onCreatePayment({
-      groupId: selectedFundId,
+    const fields: PaymentUpdate = {
       title: title.trim(),
       amount: Number(amount),
       category,
@@ -88,11 +112,21 @@ export function PaymentPanel({
       note: note.trim(),
       date: combineLocalDateAndTime(isHotel ? checkIn : expenseDate, expenseTime),
       ...(isHotel ? { checkIn, checkOut } : {}),
-    });
-    setTitle("");
-    setAmount("");
-    setNote("");
-    onClose();
+    };
+
+    setIsSaving(true);
+    try {
+      if (paymentToEdit) {
+        await onUpdatePayment(paymentToEdit.id, fields);
+      } else {
+        await onCreatePayment({ groupId: selectedFundId, ...fields });
+      }
+      onClose();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not save expense.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const categories = [
@@ -105,7 +139,10 @@ export function PaymentPanel({
   return (
     <>
       <header className="mb-2">
-        <PageHeader title={selectedFund?.name || "New Expense"} onBack={onClose} />
+        <PageHeader
+          title={isEditing ? "Edit expense" : selectedFund?.name || "New Expense"}
+          onBack={onClose}
+        />
       </header>
 
       <form
@@ -265,10 +302,12 @@ export function PaymentPanel({
 
         <button
           type="submit"
-          disabled={!selectedFundId || !title.trim() || !amount || (isHotel && hotelNights < 1)}
+          disabled={
+            isSaving || !selectedFundId || !title.trim() || !amount || (isHotel && hotelNights < 1)
+          }
           className="fixed inset-x-0 bottom-6 z-50 mx-auto w-[calc(100%-2rem)] max-w-md rounded-full border-0 bg-linear-to-br from-primary to-primary-dim py-4 text-base font-bold text-white shadow-[0_8px_24px_rgba(0,106,113,0.28)] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Save expense
+          {isEditing ? "Save changes" : "Save expense"}
         </button>
       </form>
     </>

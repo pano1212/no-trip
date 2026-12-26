@@ -1,4 +1,15 @@
-import { addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+} from "firebase/firestore";
 import { db, auth } from "../lib/firebase";
 import { readLocal, watchLocal, writeLocal } from "../lib/localStore";
 import { Listener, NewPayment, NewPaymentGroup, Payment, PaymentGroup } from "../types/finance";
@@ -73,6 +84,30 @@ export const createPayment = async (payment: NewPayment) => {
     ...payment,
     userId,
     createdAt: serverTimestamp(),
+  });
+};
+
+export type PaymentUpdate = Omit<NewPayment, "groupId" | "userId">;
+
+export const updatePayment = async (paymentId: string, updates: PaymentUpdate) => {
+  if (!db) {
+    writeLocal(
+      localKey.payments,
+      readLocal<Payment>(localKey.payments).map((payment) => {
+        if (payment.id !== paymentId) return payment;
+        const next: Payment = { ...payment, ...updates };
+        if (!updates.checkIn) delete next.checkIn;
+        if (!updates.checkOut) delete next.checkOut;
+        return next;
+      }),
+    );
+    return;
+  }
+
+  await updateDoc(doc(db, "payments", paymentId), {
+    ...updates,
+    checkIn: updates.checkIn ?? deleteField(),
+    checkOut: updates.checkOut ?? deleteField(),
   });
 };
 

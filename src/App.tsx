@@ -15,7 +15,7 @@ import { auth } from "./lib/firebase";
 import { TripsScreen } from "./components/Trip";
 import ProfilePage from "./components/Profile";
 import ViewAll from "./components/viewAll";
-import { PaymentGroup } from "./types/finance";
+import { Payment, PaymentGroup } from "./types/finance";
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -62,6 +62,29 @@ function DashboardApp({ user }: { user: User }) {
   const [activeView, setActiveView] = useState<AppView>("home");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [tripBeingEdited, setTripBeingEdited] = useState<PaymentGroup | null>(null);
+  const [paymentBeingEdited, setPaymentBeingEdited] = useState<Payment | null>(null);
+  const [expenseReturnView, setExpenseReturnView] = useState<AppView>("home");
+
+  const openNewExpense = () => {
+    setPaymentBeingEdited(null);
+    setExpenseReturnView("home");
+    setActiveView("expenses");
+  };
+
+  const openEditExpense = (payment: Payment, returnView: AppView) => {
+    setPaymentBeingEdited(payment);
+    setExpenseReturnView(returnView);
+    setActiveView("expenses");
+  };
+
+  const changeView = (view: AppView) => {
+    if (view === "expenses") {
+      openNewExpense();
+      return;
+    }
+    setActiveView(view);
+  };
+
   return (
     <main className="mx-auto min-h-screen w-full max-w-160 px-5 pb-28 pt-4 max-[520px]:px-4">
       <HistorySidebar
@@ -70,9 +93,9 @@ function DashboardApp({ user }: { user: User }) {
         payments={finance.payments}
         selectedFundId={finance.selectedGroupId}
         onClose={() => setIsSidebarOpen(false)}
-        onCreateExpense={() => setActiveView("expenses")}
+        onCreateExpense={openNewExpense}
         onSelectFund={finance.setSelectedGroupId}
-        onChangeView={setActiveView}
+        onChangeView={changeView}
         onLogout={async () => {
           if (auth) {
             await signOut(auth);
@@ -97,9 +120,11 @@ function DashboardApp({ user }: { user: User }) {
           payments={finance.payments}
           totalSaved={finance.totalSaved}
           remaining={finance.remaining}
-          onAddExpense={() => setActiveView("expenses")}
+          onAddExpense={openNewExpense}
           onOpenViewALl={() => setActiveView("viewall")}
           onRemovePayment={finance.removePayment}
+          onEditPayment={(payment) => openEditExpense(payment, "home")}
+          otherCurrencySpent={finance.otherCurrencySpent}
         />
       )}
 
@@ -128,7 +153,7 @@ function DashboardApp({ user }: { user: User }) {
           expenseCount={finance.payments.length}
           budgetByCurrency={finance.budgetByCurrency}
           spentByCurrency={finance.spentByCurrency}
-          onChangeView={setActiveView}
+          onChangeView={changeView}
           onLogout={async () => {
             if (auth) {
               await signOut(auth);
@@ -139,6 +164,9 @@ function DashboardApp({ user }: { user: User }) {
 
       {activeView === "expenses" && (
         <PaymentPanel
+          key={paymentBeingEdited?.id ?? "new"}
+          paymentToEdit={paymentBeingEdited}
+          onUpdatePayment={finance.updatePayment}
           selectedFund={finance.selectedGroup}
           selectedFundId={finance.selectedGroupId}
           payments={finance.selectedPayments}
@@ -147,7 +175,10 @@ function DashboardApp({ user }: { user: User }) {
           defaultTime={finance.defaultPaymentTime}
           onCreatePayment={finance.addPayment}
           onRemovePayment={finance.removePayment}
-          onClose={() => setActiveView("home")}
+          onClose={() => {
+            setPaymentBeingEdited(null);
+            setActiveView(expenseReturnView);
+          }}
         />
       )}
       {activeView === "addtrip" && (
@@ -170,11 +201,13 @@ function DashboardApp({ user }: { user: User }) {
           selectedFund={finance.selectedGroup}
           payments={finance.selectedPayments}
           onBack={() => setActiveView("home")}
+          onRemovePayment={finance.removePayment}
+          onEditPayment={(payment) => openEditExpense(payment, "viewall")}
         />
       )}
 
       {activeView !== "expenses" && activeView !== "addtrip" && (
-        <BottomBar activeView={activeView} onChangeView={setActiveView} />
+        <BottomBar activeView={activeView} onChangeView={changeView} />
       )}
 
 

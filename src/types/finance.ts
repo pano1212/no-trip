@@ -21,6 +21,8 @@ export type PaymentGroup = {
   endDate?: string;
   imageUrl?: string;
   currency?: string;
+  /** Units of trip currency per 1 unit of the keyed currency, e.g. { THB: 650 } on a LAK trip. */
+  rates?: Partial<Record<string, number>>;
   status?: PaymentGroupStatus;
   userId?: string;
   createdAt?: unknown;

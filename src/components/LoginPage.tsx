@@ -1,6 +1,11 @@
 import { FormEvent, useState } from "react";
 import { ArrowRight, LockKeyhole } from "lucide-react";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  setPersistence,
+  signInWithEmailAndPassword,
+} from "firebase/auth";
 import { auth } from "../lib/firebase";
 import { AuthUsernameInput } from "./AuthUsernameInput";
 import { toAuthEmail } from "../utils/authEmail";
@@ -18,6 +23,7 @@ export function LoginPage({ onLogin, onForgotPassword, onRegister }: LoginPagePr
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
 
   const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -31,6 +37,7 @@ export function LoginPage({ onLogin, onForgotPassword, onRegister }: LoginPagePr
     setIsSubmitting(true);
 
     try {
+      await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
       await signInWithEmailAndPassword(auth, toAuthEmail(loginId), password);
       onLogin?.();
     } catch {
@@ -70,6 +77,16 @@ export function LoginPage({ onLogin, onForgotPassword, onRegister }: LoginPagePr
             className="min-h-13.5 rounded-[18px] border-transparent bg-surface-low font-bold"
             onChange={(event) => setPassword(event.target.value)}
           />
+        </label>
+
+        <label className="mt-0.5 flex w-fit items-center gap-2.25 text-sm">
+          <input
+            className="min-h-4.5 w-4.5 accent-[#007b80]"
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(event) => setRememberMe(event.target.checked)}
+          />
+          Remember me
         </label>
 
         {/* <div className="mt-0.5 flex items-center justify-between gap-4">

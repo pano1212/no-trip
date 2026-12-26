@@ -2,6 +2,10 @@ import { FormEvent, useEffect, useState } from "react";
 import { CalendarDays, PlaneTakeoff } from "lucide-react";
 import { NewPaymentGroup, PaymentGroup, PaymentGroupWithTotal } from "../types/finance";
 import { getDateOffsetInputValue, getTodayInputValue } from "../utils/date";
+import { SUPPORTED_CURRENCIES } from "../utils/currency";
+
+const RATE_INPUT_UNITS: Record<string, number> = { LAK: 1000 };
+const rateUnitOf = (code: string) => RATE_INPUT_UNITS[code] ?? 1;
 import { PageHeader } from "./BackButton";
 
 type FundPanelProps = {
@@ -25,6 +29,7 @@ export function FundPanel({ tripToEdit, onCreateFund, onUpdateFund, onClose }: F
   const [endDate, setEndDate] = useState(getDateOffsetInputValue(10));
   const [budget, setBudget] = useState("");
   const [currency, setCurrency] = useState("LAK");
+  const [rates, setRates] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -35,6 +40,7 @@ export function FundPanel({ tripToEdit, onCreateFund, onUpdateFund, onClose }: F
       setEndDate(getDateOffsetInputValue(10));
       setBudget("");
       setCurrency("LAK");
+      setRates({});
       return;
     }
 
@@ -44,9 +50,25 @@ export function FundPanel({ tripToEdit, onCreateFund, onUpdateFund, onClose }: F
     setEndDate(tripToEdit.endDate ?? getDateOffsetInputValue(10));
     setBudget(String(tripToEdit.budget ?? ""));
     setCurrency(tripToEdit.currency ?? "LAK");
+    setRates(
+      Object.fromEntries(
+        Object.entries(tripToEdit.rates ?? {}).map(([code, value]) => [
+          code,
+          value ? String(Number((value * rateUnitOf(code)).toPrecision(12))) : "",
+        ]),
+      ),
+    );
   }, [tripToEdit]);
 
   const numericBudget = Number(budget) || 0;
+  const otherCurrencies = SUPPORTED_CURRENCIES.filter((code) => code !== currency);
+
+  const buildRatesPayload = () =>
+    Object.fromEntries(
+      otherCurrencies
+        .map((code) => [code, Number(rates[code]) / rateUnitOf(code)] as const)
+        .filter(([, value]) => Number.isFinite(value) && value > 0),
+    );
 
   const submitTrip = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -55,6 +77,7 @@ export function FundPanel({ tripToEdit, onCreateFund, onUpdateFund, onClose }: F
 
     setIsSubmitting(true);
     try {
+      const ratesPayload = buildRatesPayload();
       const payload = {
         type: "trip" as const,
         name: trimmedName,
@@ -66,9 +89,9 @@ export function FundPanel({ tripToEdit, onCreateFund, onUpdateFund, onClose }: F
       };
 
       if (isEditing && tripToEdit && onUpdateFund) {
-        await onUpdateFund(tripToEdit.id, payload);
+        await onUpdateFund(tripToEdit.id, { ...payload, rates: ratesPayload });
       } else {
-        await onCreateFund(payload);
+        await onCreateFund(Object.keys(ratesPayload).length ? { ...payload, rates: ratesPayload } : payload);
       }
       onClose?.();
     } catch {
@@ -176,6 +199,33 @@ export function FundPanel({ tripToEdit, onCreateFund, onUpdateFund, onClose }: F
               </select>
             </span>
           </label>
+
+          <div className="grid gap-3 rounded-2xl bg-surface-low/70 p-4">
+            <div>
+              <p className="text-sm font-semibold uppercase text-ink-muted">Exchange rates (optional)</p>
+              <p className="mt-1 text-xs font-medium text-ink-muted">
+                Expenses in these currencies are converted into {currency} for the budget and charts.
+              </p>
+            </div>
+            {otherCurrencies.map((code) => (
+              <label key={code} className="flex min-w-0 items-center gap-2 text-sm font-bold text-ink">
+                <span className="w-24 shrink-0">
+                  {rateUnitOf(code).toLocaleString("en-US")} {code} =
+                </span>
+                <input
+                  className="min-h-11 min-w-0 flex-1 rounded-xl border-0 bg-white px-3 text-base font-semibold text-ink placeholder:text-outline focus:ring-2 focus:ring-primary/40"
+                  type="number"
+                  min="0"
+                  step="any"
+                  inputMode="decimal"
+                  placeholder="Not set"
+                  value={rates[code] ?? ""}
+                  onChange={(event) => setRates((prev) => ({ ...prev, [code]: event.target.value }))}
+                />
+                <span className="w-10 shrink-0 text-right text-primary">{currency}</span>
+              </label>
+            ))}
+          </div>
         </section>
 
         <p className="px-1 text-center text-xs font-medium leading-relaxed text-ink-muted sm:px-4">
