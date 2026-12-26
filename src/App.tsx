@@ -99,6 +99,7 @@ function DashboardApp({ user }: { user: User }) {
           remaining={finance.remaining}
           onAddExpense={() => setActiveView("expenses")}
           onOpenViewALl={() => setActiveView("viewall")}
+          onRemovePayment={finance.removePayment}
         />
       )}
 
@@ -125,9 +126,8 @@ function DashboardApp({ user }: { user: User }) {
           user={user}
           tripCount={finance.groupedTotals.length}
           expenseCount={finance.payments.length}
-          totalSpent={finance.allSaved}
-          totalBudget={finance.groupedTotals.reduce((sum, trip) => sum + (trip.budget || 0), 0)}
-          preferredCurrency={finance.selectedGroup?.currency}
+          budgetByCurrency={finance.budgetByCurrency}
+          spentByCurrency={finance.spentByCurrency}
           onChangeView={setActiveView}
           onLogout={async () => {
             if (auth) {

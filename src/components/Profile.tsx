@@ -12,6 +12,7 @@ import {
   Settings,
   Wallet,
 } from "lucide-react";
+import { CurrencyTotal } from "../hooks/useFinance";
 import { currency } from "../utils/currency";
 import { AppView } from "./BottomBar";
 
@@ -19,9 +20,8 @@ type ProfilePageProps = {
   user: FirebaseUser;
   tripCount: number;
   expenseCount: number;
-  totalSpent: number;
-  totalBudget: number;
-  preferredCurrency?: string;
+  budgetByCurrency: CurrencyTotal[];
+  spentByCurrency: CurrencyTotal[];
   onChangeView: (view: AppView) => void;
   onLogout: () => void;
 };
@@ -30,9 +30,8 @@ export default function ProfilePage({
   user,
   tripCount,
   expenseCount,
-  totalSpent,
-  totalBudget,
-  preferredCurrency,
+  budgetByCurrency,
+  spentByCurrency,
   onChangeView,
   onLogout,
 }: ProfilePageProps) {
@@ -97,22 +96,17 @@ export default function ProfilePage({
         </div>
 
         <div className="relative mt-5 grid grid-cols-2 gap-2.5">
-          
           <div className="rounded-2xl bg-white/12 px-3.5 py-3 backdrop-blur-[2px]">
             <p className="text-[0.66rem] font-black uppercase tracking-[0.08em] text-white/65">
               Total budget
             </p>
-            <strong className="mt-1.5 block wrap-anywhere text-base font-black text-green-500">
-              {currency.format(totalBudget, preferredCurrency)}
-            </strong>
+            <CurrencyAmountList items={budgetByCurrency} amountClassName="text-green-400" />
           </div>
           <div className="rounded-2xl bg-white/12 px-3.5 py-3 backdrop-blur-[2px]">
             <p className="text-[0.66rem] font-black uppercase tracking-[0.08em] text-white/65">
               Total spent
             </p>
-            <strong className="mt-1.5 block wrap-anywhere text-base font-black text-yellow-400">
-              {currency.format(totalSpent, preferredCurrency)}
-            </strong>
+            <CurrencyAmountList items={spentByCurrency} amountClassName="text-yellow-300" />
           </div>
         </div>
 
@@ -180,6 +174,37 @@ export default function ProfilePage({
         Log out
       </button>
     </section>
+  );
+}
+
+function CurrencyAmountList({
+  items,
+  amountClassName,
+}: {
+  items: CurrencyTotal[];
+  amountClassName: string;
+}) {
+  if (!items.length) {
+    return (
+      <strong className={`mt-1.5 block text-sm font-black text-white/50 ${amountClassName}`}>
+        {currency.format(0, "LAK")}
+      </strong>
+    );
+  }
+
+  return (
+    <ul className="mt-2 grid gap-1.5">
+      {items.map((item) => (
+        <li key={item.currency} className="wrap-anywhere">
+          <span className="text-[0.62rem] font-black uppercase tracking-[0.06em] text-white/55">
+            {item.currency}
+          </span>
+          <strong className={`block text-sm font-black leading-tight sm:text-base ${amountClassName}`}>
+            {currency.format(item.amount, item.currency)}
+          </strong>
+        </li>
+      ))}
+    </ul>
   );
 }
 

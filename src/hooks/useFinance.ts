@@ -11,6 +11,29 @@ import {
 import { getLocalTimeInputValue, getTodayInputValue } from "../utils/date";
 import { isActivePaymentGroup, NewPayment, NewPaymentGroup, Payment, PaymentGroup } from "../types/finance";
 
+export type CurrencyTotal = { currency: string; amount: number };
+
+const CURRENCY_ORDER = ["LAK", "THB", "USD"];
+
+export function totalsByCurrency(entries: { currency: string; amount: number }[]): CurrencyTotal[] {
+  const map = new Map<string, number>();
+  entries.forEach(({ currency, amount }) => {
+    const code = (currency || "LAK").toUpperCase();
+    map.set(code, (map.get(code) ?? 0) + amount);
+  });
+
+  return [...map.entries()]
+    .sort(([a], [b]) => {
+      const ia = CURRENCY_ORDER.indexOf(a);
+      const ib = CURRENCY_ORDER.indexOf(b);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return a.localeCompare(b);
+    })
+    .map(([currency, total]) => ({ currency, amount: total }));
+}
+
 export function useFinance(userId: string) {
   const [groups, setGroups] = useState<PaymentGroup[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -63,6 +86,27 @@ export function useFinance(userId: string) {
     [activeGroups, validPayments],
   );
 
+  const budgetByCurrency = useMemo(
+    () =>
+      totalsByCurrency(
+        activeGroups.map((group) => ({
+          currency: group.currency || "LAK",
+          amount: group.budget || 0,
+        })),
+      ),
+    [activeGroups],
+  );
+
+  const spentByCurrency = useMemo(() => {
+    const groupById = new Map(activeGroups.map((group) => [group.id, group]));
+    return totalsByCurrency(
+      validPayments.map((payment) => ({
+        currency: payment.currency || groupById.get(payment.groupId)?.currency || "LAK",
+        amount: payment.amount,
+      })),
+    );
+  }, [activeGroups, validPayments]);
+
   const addGroup = async (group: NewPaymentGroup) => {
     await createGroup({ ...group, status: group.status ?? "active" });
   };
@@ -92,6 +136,8 @@ export function useFinance(userId: string) {
     selectedPayments,
     totalSaved,
     allSaved,
+    budgetByCurrency,
+    spentByCurrency,
     remaining,
     setSelectedGroupId,
     addGroup,

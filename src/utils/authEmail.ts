@@ -10,25 +10,43 @@ export function getAuthEmailSuffix() {
   return `@${getAuthEmailDomain()}`;
 }
 
-/** Keep only the local part if user pasted an email. */
+export function isFullEmailLogin(value: string): boolean {
+  return value.trim().includes("@");
+}
+
+/** Register: local username only (strip auto suffix if pasted). */
 export function normalizeUsernameInput(value: string): string {
-  const trimmed = value.trim().toLowerCase();
+  let local = value.trim();
+  if (!local) return "";
+  if (local.includes("@")) {
+    local = local.split("@")[0] ?? "";
+  }
   const suffix = getAuthEmailSuffix();
-  if (trimmed.endsWith(suffix)) {
-    return trimmed.slice(0, -suffix.length);
+  if (local.toLowerCase().endsWith(suffix)) {
+    local = local.slice(0, local.length - suffix.length);
   }
-  if (trimmed.includes("@")) {
-    return trimmed.split("@")[0] ?? "";
+  return local;
+}
+
+/** Login: username or full email (legacy / other domains). Keep raw while typing. */
+export function normalizeLoginInput(value: string): string {
+  if (value.includes("@")) return value;
+
+  const suffix = getAuthEmailSuffix();
+  const lower = value.toLowerCase();
+  if (lower.endsWith(suffix)) {
+    return value.slice(0, value.length - suffix.length);
   }
-  return value.trim();
+  return value;
 }
 
 /** Map username or full email to Firebase email/password identifier. */
 export function toAuthEmail(identifier: string): string {
-  const trimmed = identifier.trim().toLowerCase();
+  const trimmed = identifier.trim();
   if (!trimmed) return "";
-  if (trimmed.includes("@")) return trimmed;
-  const local = normalizeUsernameInput(identifier).toLowerCase();
+  const lower = trimmed.toLowerCase();
+  if (trimmed.includes("@")) return lower;
+  const local = normalizeLoginInput(trimmed).trim().toLowerCase();
   if (!local) return "";
   return `${local}@${getAuthEmailDomain()}`;
 }

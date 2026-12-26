@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { SwipeableExpenseRow } from "./SwipeableExpenseRow";
 import { Coffee, Hotel, LucideIcon, Plus, ReceiptText, ShoppingBag, TrainFront } from "lucide-react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Payment, PaymentGroup } from "../types/finance";
@@ -18,7 +19,8 @@ type OverviewPageProps = {
   totalSaved: number;
   remaining: number;
   onAddExpense: () => void;
-  onOpenViewALl : () => void;
+  onOpenViewALl: () => void;
+  onRemovePayment: (paymentId: string) => Promise<void>;
 };
 
 type ExpenseRow = {
@@ -79,7 +81,16 @@ const expenseCardClass =
 const floatingAddButtonClass =
   "fixed bottom-23 z-30 grid h-13 w-13 place-items-center rounded-full border-0 bg-[#007b80] text-white shadow-[0_7px_16px_rgba(0,106,113,0.24)] transition-transform hover:scale-105 active:scale-95 max-[520px]:right-4 min-[521px]:right-[max(16px,calc((100vw-640px)/2+16px))]";
 
-export function OverviewPage({ selectedFund, payments, totalSaved, remaining, onAddExpense,onOpenViewALl }: OverviewPageProps) {
+export function OverviewPage({
+  selectedFund,
+  payments,
+  totalSaved,
+  remaining,
+  onAddExpense,
+  onOpenViewALl,
+  onRemovePayment,
+}: OverviewPageProps) {
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const budget = selectedFund?.budget ?? 0;
   const spent = totalSaved || 0;
   const amountRemaining = selectedFund ? remaining : 0;
@@ -319,26 +330,33 @@ export function OverviewPage({ selectedFund, payments, totalSaved, remaining, on
           const Icon = categoryIcons[expense.category] ?? ReceiptText;
 
           return (
-            <article className={expenseCardClass} key={expense.id}>
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4f6] text-[#007b80]">
-                <Icon size={17} />
-              </div>
-              <div className="flex justify-between">
-                <div>
-                  <h3 className="text-sm font-black text-[#152124]">{expense.title}</h3>
-                  <p className="mt-0.5 text-xs font-semibold text-[#566164]">{expense.meta}</p>
+            <SwipeableExpenseRow
+              key={expense.id}
+              isOpen={openSwipeId === expense.id}
+              onOpenChange={(open) => setOpenSwipeId(open ? expense.id : null)}
+              onDelete={() => onRemovePayment(expense.id)}
+            >
+              <article className={`${expenseCardClass} bg-transparent shadow-none`}>
+                <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#edf4f6] text-[#007b80]">
+                  <Icon size={17} />
                 </div>
+                <div className="flex min-w-0 justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-sm font-black text-[#152124]">{expense.title}</h3>
+                    <p className="mt-0.5 text-xs font-semibold text-[#566164]">{expense.meta}</p>
+                  </div>
 
-                <div>
-                  <strong className="block whitespace-nowrap text-sm font-black text-[#162225]">
-                    -{currency.format(expense.amount, selectedFund?.currency).replace("-", "")}
-                  </strong>
-                  <span className="mt-0.5 block text-[0.66rem] font-black uppercase tracking-[0.04em] text-[#566164]">
-                    {expense.status}
-                  </span>
+                  <div className="shrink-0 text-right">
+                    <strong className="block whitespace-nowrap text-sm font-black text-[#162225]">
+                      -{currency.format(expense.amount, selectedFund?.currency).replace("-", "")}
+                    </strong>
+                    <span className="mt-0.5 block text-[0.66rem] font-black uppercase tracking-[0.04em] text-[#566164]">
+                      {expense.status}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </article>
+              </article>
+            </SwipeableExpenseRow>
           );
         })}
         {!displayExpenses.length && (
@@ -375,8 +393,8 @@ export function OverviewPage({ selectedFund, payments, totalSaved, remaining, on
                 />
                 <Tooltip
                   cursor={{ fill: "rgba(0,123,128,0.08)" }}
-                  formatter={(value: number) =>
-                    currency.format(value, selectedFund?.currency)
+                  formatter={(value) =>
+                    currency.format(Number(value ?? 0), selectedFund?.currency)
                   }
                   labelFormatter={(label) => String(label)}
                 />

@@ -83,7 +83,7 @@ export function RegisterPage({ onBackToLogin, onRegister }: RegisterPageProps) {
 
         <label>
           Username
-          <AuthUsernameInput value={username} onChange={setUsername} />
+          <AuthUsernameInput mode="register" value={username} onChange={setUsername} />
           <span className="mt-1 block text-xs font-semibold text-[#687477]">
             Your login will be username@gmail.com
           </span>

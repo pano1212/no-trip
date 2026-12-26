@@ -53,10 +53,10 @@ export function LoginPage({ onLogin, onForgotPassword, onRegister }: LoginPagePr
         </div>
 
         <label>
-          Username
-          <AuthUsernameInput value={loginId} onChange={setLoginId} />
+          Username or email
+          <AuthUsernameInput mode="login" value={loginId} onChange={setLoginId} />
           <span className="mt-1 block text-xs font-semibold text-[#687477]">
-            Type your name only — @gmail.com is added automatically
+            New accounts: name only (@gmail.com added). Older accounts: type full email.
           </span>
         </label>
 
